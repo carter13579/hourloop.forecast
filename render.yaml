@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: carter-sales-forecast
+    runtime: docker
+    plan: free
+    autoDeploy: true

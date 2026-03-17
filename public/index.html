@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>卡特的sales預測</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Local Forecast Tool</p>
+          <h1>卡特的sales預測</h1>
+          <p class="hero-copy">
+            上傳 <code>.xlsx</code>、<code>.xls</code> 或 <code>.csv</code>，
+            先檢查欄位與資料，再用既有 sales 邏輯完成預測。
+          </p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>1. 上傳檔案</h2>
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden />
+          <p class="dropzone-title">拖拉檔案到這裡</p>
+          <p class="dropzone-subtitle">或點擊下方按鈕手動選擇檔案</p>
+          <button id="pickFileButton" type="button" class="secondary-button">選擇檔案</button>
+          <p class="accepted-types">支援格式：.xlsx / .xls / .csv，Excel 固定讀取第一個 Sheet</p>
+          <p id="selectedFileText" class="selected-file">尚未選擇檔案</p>
+        </div>
+
+        <div class="action-row">
+          <button id="previewButton" type="button" class="primary-button">檢查檔案並預覽前五筆</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>2. 預測設定</h2>
+        <div class="field-grid">
+          <label class="field">
+            <span>預測天數</span>
+            <input id="forecastDays" type="number" min="1" step="1" value="9" />
+          </label>
+        </div>
+
+        <div class="adjustments">
+          <h3>特殊事件手動調整</h3>
+          <p class="helper-text">不輸入即不調整，單次預測完成後不保留。</p>
+
+          <div class="adjustment-grid">
+            <div class="adjustment-card">
+              <h4>調整 1</h4>
+              <label class="field">
+                <span>日期</span>
+                <input type="date" data-adjustment-date="0" />
+              </label>
+              <label class="field">
+                <span>乘數</span>
+                <input type="number" step="0.01" placeholder="例如 1.2" data-adjustment-multiplier="0" />
+              </label>
+            </div>
+            <div class="adjustment-card">
+              <h4>調整 2</h4>
+              <label class="field">
+                <span>日期</span>
+                <input type="date" data-adjustment-date="1" />
+              </label>
+              <label class="field">
+                <span>乘數</span>
+                <input type="number" step="0.01" placeholder="例如 0.8" data-adjustment-multiplier="1" />
+              </label>
+            </div>
+            <div class="adjustment-card">
+              <h4>調整 3</h4>
+              <label class="field">
+                <span>日期</span>
+                <input type="date" data-adjustment-date="2" />
+              </label>
+              <label class="field">
+                <span>乘數</span>
+                <input type="number" step="0.01" placeholder="例如 1.5" data-adjustment-multiplier="2" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="forecastButton" type="button" class="primary-button">開始預測</button>
+          <button id="downloadButton" type="button" class="secondary-button" disabled>下載 CSV</button>
+        </div>
+      </section>
+
+      <section id="messagePanel" class="panel hidden">
+        <h2>訊息</h2>
+        <div id="messageBox"></div>
+      </section>
+
+      <section id="previewPanel" class="panel hidden">
+        <h2>3. 原始資料前五筆預覽</h2>
+        <div id="previewMeta" class="meta-text"></div>
+        <div class="table-wrap">
+          <table id="previewTable"></table>
+        </div>
+      </section>
+
+      <section id="resultPanel" class="panel hidden">
+        <h2>4. 預測結果</h2>
+        <div id="resultMeta" class="meta-text"></div>
+        <div class="chart-card">
+          <svg id="forecastChart" viewBox="0 0 900 320" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="table-wrap">
+          <table id="resultTable"></table>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+  </html>
