@@ -199,26 +199,48 @@ apply_adjustments <- function(forecast_df, adjustments) {
   used_adjustments <- list()
   for (i in seq_along(adjustments)) {
     adj <- adjustments[[i]]
-    date_value <- trimws(as.character(adj$date %||% ""))
+    start_date_value <- trimws(as.character(adj$startDate %||% adj$start_date %||% ""))
+    end_date_value <- trimws(as.character(adj$endDate %||% adj$end_date %||% ""))
     multiplier_raw <- trimws(as.character(adj$multiplier %||% ""))
 
-    if (date_value == "" && multiplier_raw == "") {
+    if (start_date_value == "" && end_date_value == "" && multiplier_raw == "") {
       next
     }
 
-    if (date_value == "" || multiplier_raw == "") {
+    if (start_date_value == "" || end_date_value == "" || multiplier_raw == "") {
       fail(
         paste0("第 ", i, " 組特殊調整未填完整"),
-        c(paste0("第 ", i, " 組需同時輸入調整日期與乘數")),
+        c(paste0("第 ", i, " 組需同時輸入開始日、結束日與乘數")),
         error_type = "invalid_adjustment"
       )
     }
 
-    adj_date <- as.Date(date_value)
-    if (is.na(adj_date)) {
+    start_date <- as.Date(start_date_value)
+    if (is.na(start_date)) {
       fail(
-        paste0("第 ", i, " 組調整日期格式錯誤"),
-        c(paste0("日期值為：", date_value)),
+        paste0("第 ", i, " 組開始日格式錯誤"),
+        c(paste0("開始日值為：", start_date_value)),
+        error_type = "invalid_adjustment"
+      )
+    }
+
+    end_date <- as.Date(end_date_value)
+    if (is.na(end_date)) {
+      fail(
+        paste0("第 ", i, " 組結束日格式錯誤"),
+        c(paste0("結束日值為：", end_date_value)),
+        error_type = "invalid_adjustment"
+      )
+    }
+
+    if (end_date < start_date) {
+      fail(
+        paste0("第 ", i, " 組日期區間錯誤"),
+        c(
+          paste0("開始日：", as.character(start_date)),
+          paste0("結束日：", as.character(end_date)),
+          "結束日不得早於開始日"
+        ),
         error_type = "invalid_adjustment"
       )
     }
@@ -240,12 +262,12 @@ apply_adjustments <- function(forecast_df, adjustments) {
       )
     }
 
-    hit_idx <- which(forecast_df$Date == adj_date)
+    hit_idx <- which(forecast_df$Date >= start_date & forecast_df$Date <= end_date)
     if (length(hit_idx) == 0) {
       fail(
-        paste0("第 ", i, " 組調整日期不在預測區間內"),
+        paste0("第 ", i, " 組調整區間不在預測區間內"),
         c(
-          paste0("調整日期：", as.character(adj_date)),
+          paste0("調整區間：", as.character(start_date), " 到 ", as.character(end_date)),
           paste0("目前預測區間：", as.character(min(forecast_df$Date)), " 到 ", as.character(max(forecast_df$Date)))
         ),
         error_type = "invalid_adjustment"
@@ -254,7 +276,8 @@ apply_adjustments <- function(forecast_df, adjustments) {
 
     forecast_df$forecast[hit_idx] <- round(forecast_df$forecast[hit_idx] * multiplier, 2)
     used_adjustments[[length(used_adjustments) + 1]] <- list(
-      date = as.character(adj_date),
+      startDate = as.character(start_date),
+      endDate = as.character(end_date),
       multiplier = multiplier
     )
   }

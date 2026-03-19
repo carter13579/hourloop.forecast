@@ -86,9 +86,10 @@ function buildTable(table, rows) {
 function collectAdjustments() {
   const adjustments = [];
   for (let i = 0; i < 3; i += 1) {
-    const date = document.querySelector(`[data-adjustment-date="${i}"]`).value;
+    const startDate = document.querySelector(`[data-adjustment-start-date="${i}"]`).value;
+    const endDate = document.querySelector(`[data-adjustment-end-date="${i}"]`).value;
     const multiplier = document.querySelector(`[data-adjustment-multiplier="${i}"]`).value;
-    adjustments.push({ date, multiplier });
+    adjustments.push({ startDate, endDate, multiplier });
   }
   return adjustments;
 }
@@ -181,7 +182,10 @@ function renderChart(rows) {
 }
 
 function resetAdjustmentInputs() {
-  document.querySelectorAll("[data-adjustment-date]").forEach((el) => {
+  document.querySelectorAll("[data-adjustment-start-date]").forEach((el) => {
+    el.value = "";
+  });
+  document.querySelectorAll("[data-adjustment-end-date]").forEach((el) => {
     el.value = "";
   });
   document.querySelectorAll("[data-adjustment-multiplier]").forEach((el) => {
@@ -224,7 +228,7 @@ async function handleForecast() {
     buildTable(elements.previewTable, data.previewRows);
 
     elements.resultPanel.classList.remove("hidden");
-    elements.resultMeta.textContent = `模型：${data.modelInfo.label}。${data.adjustmentsApplied.length ? `已套用 ${data.adjustmentsApplied.length} 組特殊調整。` : "未套用特殊調整。"}`;
+    elements.resultMeta.textContent = `模型：${data.modelInfo.label}。${data.adjustmentsApplied.length ? `已套用 ${data.adjustmentsApplied.length} 組區間調整。` : "未套用特殊調整。"}`;
     buildTable(elements.resultTable, data.forecastRows);
     renderChart(data.forecastRows);
 
