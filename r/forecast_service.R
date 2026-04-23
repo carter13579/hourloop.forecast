@@ -29,10 +29,10 @@ if (length(args) >= 6) {
 target_col <- "Order Sales(Amazon SC)"
 selected_spec <- list(
   model = "ensemble",
-  label = "ensemble_yoy60_recent20_ets20",
-  yoy_weight = 0.6,
-  recent_weight = 0.2,
-  ets_weight = 0.2,
+  label = "ensemble_yoy20_recent40_ets40",
+  yoy_weight = 0.2,
+  recent_weight = 0.4,
+  ets_weight = 0.4,
   yoy_ratio_days = 56,
   recent_days = 42,
   recent_span = 21,
@@ -507,7 +507,7 @@ write_result(
     modelInfo = list(
       model = selected_spec$model,
       label = selected_spec$label,
-      logic = "沿用既有資料清理邏輯，預測模型改為 YoY 週期 60% + 近期 weekday 水準 20% + ETS 20% 的 ensemble"
+      logic = "沿用既有資料清理邏輯，預測模型改為 YoY 週期 20% + 近期 weekday 水準 40% + ETS 40% 的 ensemble"
     ),
     previewColumns = names(prepared$raw_df),
     previewRows = preview_records,
