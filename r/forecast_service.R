@@ -28,11 +28,16 @@ if (length(args) >= 6) {
 
 target_col <- "Order Sales(Amazon SC)"
 selected_spec <- list(
-  model = "ets",
-  label = "ets_AAA",
-  ets_model = "AAA",
-  damped = FALSE,
-  use_boxcox = FALSE
+  model = "ensemble",
+  label = "ensemble_yoy60_recent20_ets20",
+  yoy_weight = 0.6,
+  recent_weight = 0.2,
+  ets_weight = 0.2,
+  yoy_ratio_days = 56,
+  recent_days = 42,
+  recent_span = 21,
+  weekday_lookback_days = 364,
+  ets_model = "AAA"
 )
 
 write_result <- function(payload, status = 0) {
@@ -191,6 +196,139 @@ ets_forecast <- function(train_df, future_dates, model = "AAA", damped = FALSE, 
   as.numeric(forecast::forecast(fit, h = h)$mean)
 }
 
+ewma_last <- function(x, span) {
+  x <- as.numeric(x)
+  x <- x[!is.na(x)]
+  if (length(x) == 0) {
+    return(NA_real_)
+  }
+
+  alpha <- 2 / (span + 1)
+  s <- x[[1]]
+  if (length(x) >= 2) {
+    for (i in 2:length(x)) {
+      s <- alpha * x[[i]] + (1 - alpha) * s
+    }
+  }
+  s
+}
+
+weekday_factors <- function(train_df, lookback_days) {
+  last_date <- max(train_df$Date, na.rm = TRUE)
+  weekday_df <- train_df %>%
+    filter(Date >= last_date - days(lookback_days - 1)) %>%
+    mutate(dow = wday(Date, week_start = 1) - 1)
+
+  overall <- mean(weekday_df$value, na.rm = TRUE)
+  factors <- rep(1, 7)
+  names(factors) <- as.character(0:6)
+
+  if (!is.finite(overall) || overall == 0) {
+    return(factors)
+  }
+
+  weekday_mean <- weekday_df %>%
+    group_by(dow) %>%
+    summarise(avg = mean(value, na.rm = TRUE), .groups = "drop")
+
+  factors[as.character(weekday_mean$dow)] <- weekday_mean$avg / overall
+  factors
+}
+
+recent_weekday_forecast <- function(train_df, future_dates, recent_days = 42, span = 21, weekday_lookback_days = 364) {
+  last_date <- max(train_df$Date, na.rm = TRUE)
+  recent_df <- train_df %>% filter(Date >= last_date - days(recent_days - 1))
+  level <- ewma_last(recent_df$value, span)
+
+  if (!is.finite(level)) {
+    level <- mean(tail(train_df$value, min(28, nrow(train_df))), na.rm = TRUE)
+  }
+
+  factors <- weekday_factors(train_df, min(weekday_lookback_days, nrow(train_df)))
+  dow_future <- as.character(wday(future_dates, week_start = 1) - 1)
+  pmax(as.numeric(level) * as.numeric(factors[dow_future]), 0)
+}
+
+yoy_weekday_ratio_forecast <- function(train_df, future_dates, ratio_days = 56) {
+  last_date <- max(train_df$Date, na.rm = TRUE)
+  recent_pairs <- train_df %>%
+    filter(Date >= last_date - days(ratio_days - 1)) %>%
+    transmute(Date, current_value = value, prior_date = Date - days(364)) %>%
+    left_join(
+      train_df %>% transmute(prior_date = Date, prior_value = value),
+      by = "prior_date"
+    ) %>%
+    filter(!is.na(prior_value), prior_value > 0)
+
+  if (nrow(recent_pairs) < 7) {
+    return(rep(NA_real_, length(future_dates)))
+  }
+
+  recent_ratio <- median(recent_pairs$current_value / recent_pairs$prior_value, na.rm = TRUE)
+
+  yoy_df <- tibble(Date = future_dates, prior_date = future_dates - days(364)) %>%
+    left_join(
+      train_df %>% transmute(prior_date = Date, prior_value = value),
+      by = "prior_date"
+    )
+
+  as.numeric(yoy_df$prior_value) * recent_ratio
+}
+
+ensemble_forecast <- function(train_df, future_dates, spec) {
+  ets_pred <- ets_forecast(
+    train_df = train_df,
+    future_dates = future_dates,
+    model = spec$ets_model,
+    damped = FALSE,
+    use_boxcox = FALSE
+  )
+
+  recent_pred <- recent_weekday_forecast(
+    train_df = train_df,
+    future_dates = future_dates,
+    recent_days = spec$recent_days,
+    span = spec$recent_span,
+    weekday_lookback_days = spec$weekday_lookback_days
+  )
+
+  yoy_pred <- yoy_weekday_ratio_forecast(
+    train_df = train_df,
+    future_dates = future_dates,
+    ratio_days = spec$yoy_ratio_days
+  )
+
+  component_preds <- list(
+    yoy = yoy_pred,
+    recent = recent_pred,
+    ets = ets_pred
+  )
+  component_weights <- c(
+    yoy = spec$yoy_weight,
+    recent = spec$recent_weight,
+    ets = spec$ets_weight
+  )
+
+  valid_components <- vapply(component_preds, function(x) {
+    length(x) == length(future_dates) && all(is.finite(x))
+  }, logical(1))
+
+  if (!any(valid_components)) {
+    return(rep(NA_real_, length(future_dates)))
+  }
+
+  component_weights <- component_weights[valid_components]
+  component_weights <- component_weights / sum(component_weights)
+  component_preds <- component_preds[valid_components]
+
+  pred <- rep(0, length(future_dates))
+  for (name in names(component_preds)) {
+    pred <- pred + component_weights[[name]] * component_preds[[name]]
+  }
+
+  pmax(pred, 0)
+}
+
 apply_adjustments <- function(forecast_df, adjustments) {
   if (length(adjustments) == 0) {
     return(forecast_df)
@@ -317,6 +455,7 @@ if (mode == "preview") {
   )
 }
 
+## 預測內容驗證
 if (is.na(forecast_days) || forecast_days <= 0) {
   fail(
     "預測天數錯誤",
@@ -329,13 +468,21 @@ last_date <- max(prepared$cleaned_df$Date)
 future_dates <- seq(last_date + days(1), by = "day", length.out = forecast_days)
 
 base_forecast <- safe_forecast(
-  ets_forecast(
-    train_df = prepared$cleaned_df,
-    future_dates = future_dates,
-    model = selected_spec$ets_model,
-    damped = selected_spec$damped,
-    use_boxcox = selected_spec$use_boxcox
-  ),
+  if (selected_spec$model == "ensemble") {
+    ensemble_forecast(
+      train_df = prepared$cleaned_df,
+      future_dates = future_dates,
+      spec = selected_spec
+    )
+  } else {
+    ets_forecast(
+      train_df = prepared$cleaned_df,
+      future_dates = future_dates,
+      model = selected_spec$ets_model,
+      damped = FALSE,
+      use_boxcox = FALSE
+    )
+  },
   forecast_days
 )
 
@@ -360,7 +507,7 @@ write_result(
     modelInfo = list(
       model = selected_spec$model,
       label = selected_spec$label,
-      logic = "沿用既有 R 邏輯：trim 欄位名 -> Date/as.numeric -> 補齊日頻 -> na.approx -> ETS AAA"
+      logic = "沿用既有資料清理邏輯，預測模型改為 YoY 週期 60% + 近期 weekday 水準 20% + ETS 20% 的 ensemble"
     ),
     previewColumns = names(prepared$raw_df),
     previewRows = preview_records,
